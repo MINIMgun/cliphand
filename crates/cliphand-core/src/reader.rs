@@ -1,4 +1,6 @@
-use std::{error, fmt};
+pub use reconcile::{Reconciliation, Suggestion, reconcile};
+use std::{error, fmt, sync::Arc};
+mod reconcile;
 
 /// A reader the user has added to the configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,8 +14,8 @@ pub struct Reader {
 /// Key of a configured reader in the configuration file.
 ///
 /// Never changes after the reader is added, so renaming a reader keeps its bindings.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReaderId(String);
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ReaderId(Arc<str>);
 
 impl ReaderId {
     /// Creates a reader ID from an already valid slug.
@@ -39,7 +41,7 @@ impl ReaderId {
             return Err(InvalidReaderId::ConsecutiveHyphens);
         }
 
-        Ok(Self(s.to_string()))
+        Ok(Self(Arc::from(s)))
     }
 
     #[must_use]
@@ -84,7 +86,7 @@ pub struct DetectedReader {
 /// Identifies a detected reader for as long as it stays connected.
 ///
 /// Assigned by the adapter and unique among connected readers. A reconnected reader gets a new ID.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ConnectionId(u64);
 
 impl ConnectionId {
@@ -95,8 +97,6 @@ impl ConnectionId {
 }
 
 /// Hardware properties that recognize a reader.
-///
-/// The location is not part of it, so a reader moved to another port keeps its signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signature {
     pub model: ModelId,
@@ -138,12 +138,12 @@ impl Serial {
 ///
 /// Opaque to the domain and only compared for equality.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Location(String);
+pub struct Location(Arc<str>);
 
 impl Location {
     #[must_use]
-    pub fn new(s: String) -> Self {
-        Self(s)
+    pub fn new(s: &str) -> Self {
+        Self(Arc::from(s))
     }
 }
 
