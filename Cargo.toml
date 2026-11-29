@@ -10,8 +10,12 @@ repository = "https://github.com/MINIMgun/cliphand"
 publish = false
 
 [workspace.dependencies]
+divan = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.bench]
+debug = true
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,3 +1,5 @@
+pub mod reader;
+
 #[must_use]
 pub fn greeting(version: &str) -> String {
     let hero = r"  ________      __                __

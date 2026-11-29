@@ -1,3 +1,4 @@
 target/
 .claude/
 /dist/
+profile.json.gz

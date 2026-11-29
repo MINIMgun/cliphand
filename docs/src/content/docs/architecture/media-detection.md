@@ -269,15 +269,16 @@ The error code indicates the cause:
 
 | Concept   | Description                                                                      |
 | --------- | -------------------------------------------------------------------------------- |
-| Reader    | A card reader added by the user, with a name and a fingerprint                   |
+| Reader    | A card reader added by the user, with a name, a signature and a confirmed port   |
 | Slot      | Reader + LUN, with a name                                                        |
 | Card      | Identified by volume serial number, label and size                               |
 | Insertion | One card in one slot, from insertion to removal, with an ID assigned by cliphand |
 | Profile   | Rename pattern, destination, cleaning policy                                     |
 | Binding   | Assignment of a profile, e.g. to a slot, ordered by priority                     |
 
-The reader fingerprint consists of vendor ID, product ID, revision, serial number, number of LUNs
-and the port path.
+The reader signature consists of vendor ID, product ID, revision, serial number and number of LUNs.
+The port is stored with the reader but is not part of the signature. A reader on a different port is
+therefore still recognized by its signature, and the assignment requires confirmation by the user.
 
 ### Reader reconciliation
 
@@ -288,7 +289,7 @@ currently present devices and determines:
 - which configured readers are not connected,
 - which assignments require confirmation by the user.
 
-An exact match of fingerprint and port is applied automatically. All other matches, such as a reader
+An exact match of signature and port is applied automatically. All other matches, such as a reader
 on a different port or several identical readers, require confirmation. Cards in an unconfirmed
 reader are not ingested.
 
@@ -305,7 +306,7 @@ and closes cards, and applies the system changes described in
 
 ### Configuration
 
-Known readers, including their fingerprint and confirmed port, are part of the configuration file
+Known readers, including their signature and confirmed port, are part of the configuration file
 and are written back by the web UI. cliphand keeps no additional persistent state on the host.
 
 ## Open points
