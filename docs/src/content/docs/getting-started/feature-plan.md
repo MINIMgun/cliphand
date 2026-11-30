@@ -18,7 +18,7 @@ independently testable steps. Details will change as the project grows.
 | Status | Feature                                                        |
 | :----: | -------------------------------------------------------------- |
 |   ✅   | Cargo workspace with core library and binary                   |
-|   ✅   | CI: formatting, linting, tests on Linux, Windows and macOS     |
+|   ✅   | CI: formatting, linting, tests on Linux and Windows            |
 |   ✅   | Conventional commits, semantic versioning, automated changelog |
 |   🚧   | Documentation site                                             |
 |   📋   | Release binaries for Linux (x86_64, ARM64) and Windows         |
