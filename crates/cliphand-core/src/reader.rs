@@ -1,5 +1,7 @@
+pub use diff::{ReaderEvent, ReaderStatus, diff};
 pub use reconcile::{Reconciliation, Suggestion, reconcile};
 use std::{error, fmt, sync::Arc};
+mod diff;
 mod reconcile;
 
 /// A reader the user has added to the configuration.
