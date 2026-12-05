@@ -1,6 +1,7 @@
 pub use diff::{ReaderEvent, ReaderStatus, diff};
 pub use reconcile::{Reconciliation, Suggestion, reconcile};
 use std::{error, fmt, sync::Arc};
+use unicode_normalization::UnicodeNormalization;
 mod diff;
 mod reconcile;
 
@@ -8,6 +9,7 @@ mod reconcile;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reader {
     pub id: ReaderId,
+    pub name: ReaderName,
     pub signature: Signature,
     /// The location confirmed by the user.
     pub location: Location,
@@ -50,6 +52,57 @@ impl ReaderId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Yields IDs derived from `name` in order of preference. The sequence never ends.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cliphand_core::reader::{ReaderId, ReaderName};
+    ///
+    /// fn first(name: &str, n: usize) -> Vec<String> {
+    ///     let name = ReaderName::new(name).unwrap();
+    ///     ReaderId::candidates(&name)
+    ///         .take(n)
+    ///         .map(|id| id.as_str().to_owned())
+    ///         .collect()
+    /// }
+    ///
+    /// assert_eq!(first("Desk (left)", 3), ["desk-left", "desk-left-2", "desk-left-3"]);
+    /// // Accents are stripped, other characters without an ASCII form are dropped.
+    /// assert_eq!(first("Büro Straße", 1), ["buro-strae"]);
+    /// // Nothing left falls back to `reader`.
+    /// assert_eq!(first("東京", 2), ["reader", "reader-2"]);
+    /// ```
+    pub fn candidates(name: &ReaderName) -> impl Iterator<Item = ReaderId> + use<> {
+        let base = slug(name.as_str()).unwrap_or_else(|| "reader".to_owned());
+        std::iter::once(base.clone())
+            .chain((2_u32..).map(move |n| format!("{base}-{n}")))
+            .map(|slug| {
+                debug_assert_eq!(
+                    Self::new(&slug).err(),
+                    None,
+                    "derived an invalid reader ID {slug:?}"
+                );
+                Self(Arc::from(slug))
+            })
+    }
+}
+
+fn slug(name: &str) -> Option<String> {
+    let cleaned: String = name
+        .nfkd()
+        .filter(char::is_ascii)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let slug = cleaned.split_whitespace().collect::<Vec<_>>().join("-");
+    (!slug.is_empty()).then_some(slug)
 }
 
 /// The reason a string is not a valid [`ReaderId`].
@@ -76,6 +129,64 @@ impl fmt::Display for InvalidReaderId {
 }
 
 impl error::Error for InvalidReaderId {}
+
+/// The name of a configured reader as shown to the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReaderName(Arc<str>);
+
+impl ReaderName {
+    /// The longest name accepted, counted in characters.
+    pub const MAX_CHARS: usize = 64;
+
+    /// Trims surrounding whitespace and validates the rest.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`InvalidReaderName`] if the trimmed name is empty, contains a control
+    /// character or is longer than 64 characters.
+    pub fn new(s: &str) -> Result<Self, InvalidReaderName> {
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            return Err(InvalidReaderName::Empty);
+        }
+        if let Some(c) = trimmed.chars().find(|c| c.is_control()) {
+            return Err(InvalidReaderName::ControlCharacter(c));
+        }
+        if trimmed.chars().count() > Self::MAX_CHARS {
+            return Err(InvalidReaderName::TooLong);
+        }
+        Ok(Self(Arc::from(trimmed)))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The reason a string is not a valid [`ReaderName`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidReaderName {
+    Empty,
+    ControlCharacter(char),
+    TooLong,
+}
+
+impl fmt::Display for InvalidReaderName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => f.write_str("must not be empty"),
+            Self::ControlCharacter(c) => write!(f, "must not contain the control character {c:?}"),
+            Self::TooLong => write!(
+                f,
+                "must not be longer than {} characters",
+                ReaderName::MAX_CHARS
+            ),
+        }
+    }
+}
+
+impl error::Error for InvalidReaderName {}
 
 /// A reader currently connected to the host, as reported by an adapter.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -333,6 +444,224 @@ mod tests {
         fn error_is_a_std_error() {
             fn assert_error<E: std::error::Error>() {}
             assert_error::<InvalidReaderId>();
+        }
+    }
+
+    mod reader_name {
+        use super::*;
+
+        fn accepted(s: &str) -> ReaderName {
+            ReaderName::new(s).unwrap_or_else(|e| panic!("{s:?} should be accepted, got {e:?}"))
+        }
+
+        #[test]
+        fn keeps_a_regular_name() {
+            assert_eq!(accepted("Desk left").as_str(), "Desk left");
+        }
+
+        #[test]
+        fn keeps_punctuation_and_non_ascii_letters() {
+            assert_eq!(accepted("Büro (links) #2").as_str(), "Büro (links) #2");
+        }
+
+        #[test]
+        fn trims_surrounding_whitespace() {
+            assert_eq!(accepted("  Desk \n").as_str(), "Desk");
+        }
+
+        #[test]
+        fn rejects_an_empty_name() {
+            assert_eq!(ReaderName::new(""), Err(InvalidReaderName::Empty));
+        }
+
+        #[test]
+        fn rejects_a_name_of_only_whitespace() {
+            assert_eq!(ReaderName::new(" \t\n"), Err(InvalidReaderName::Empty));
+        }
+
+        #[test]
+        fn rejects_an_inner_newline() {
+            assert_eq!(
+                ReaderName::new("Desk\nleft"),
+                Err(InvalidReaderName::ControlCharacter('\n'))
+            );
+        }
+
+        #[test]
+        fn rejects_an_inner_tab() {
+            assert_eq!(
+                ReaderName::new("Desk\tleft"),
+                Err(InvalidReaderName::ControlCharacter('\t'))
+            );
+        }
+
+        #[test]
+        fn rejects_a_control_character_outside_ascii() {
+            assert_eq!(
+                ReaderName::new("Desk\u{9b}left"),
+                Err(InvalidReaderName::ControlCharacter('\u{9b}'))
+            );
+        }
+
+        #[test]
+        fn reports_the_first_control_character() {
+            assert_eq!(
+                ReaderName::new("a\tb\nc"),
+                Err(InvalidReaderName::ControlCharacter('\t'))
+            );
+        }
+
+        #[test]
+        fn control_character_error_message_names_the_character() {
+            let message = InvalidReaderName::ControlCharacter('\t').to_string();
+            assert!(message.contains(r"\t"), "message was: {message}");
+        }
+
+        #[test]
+        fn accepts_64_characters() {
+            let name = "a".repeat(64);
+            assert_eq!(accepted(&name).as_str(), name);
+        }
+
+        #[test]
+        fn rejects_65_characters() {
+            assert_eq!(
+                ReaderName::new(&"a".repeat(65)),
+                Err(InvalidReaderName::TooLong)
+            );
+        }
+
+        #[test]
+        fn counts_characters_not_bytes() {
+            let name = "ü".repeat(64);
+            assert_eq!(accepted(&name).as_str(), name);
+        }
+
+        #[test]
+        fn counts_characters_after_trimming() {
+            let name = "a".repeat(64);
+            assert_eq!(accepted(&format!("  {name}  ")).as_str(), name);
+        }
+
+        #[test]
+        fn too_long_error_message_names_the_limit() {
+            let message = InvalidReaderName::TooLong.to_string();
+            assert!(message.contains("64"), "message was: {message}");
+        }
+
+        #[test]
+        fn error_is_a_std_error() {
+            fn assert_error<E: std::error::Error>() {}
+            assert_error::<InvalidReaderName>();
+        }
+    }
+
+    mod reader_id_candidates {
+        use super::*;
+
+        fn first(name: &str, n: usize) -> Vec<String> {
+            let name = ReaderName::new(name)
+                .unwrap_or_else(|e| panic!("{name:?} should be a valid name, got {e:?}"));
+            ReaderId::candidates(&name)
+                .take(n)
+                .map(|id| id.as_str().to_owned())
+                .collect()
+        }
+
+        fn slug(name: &str) -> String {
+            first(name, 1).remove(0)
+        }
+
+        #[test]
+        fn lowercases_letters() {
+            assert_eq!(slug("Desk"), "desk");
+        }
+
+        #[test]
+        fn keeps_digits() {
+            assert_eq!(slug("Desk 2"), "desk-2");
+        }
+
+        #[test]
+        fn collapses_runs_of_other_characters_into_one_hyphen() {
+            assert_eq!(slug("Desk (left)"), "desk-left");
+            assert_eq!(slug("a _-- b"), "a-b");
+        }
+
+        #[test]
+        fn drops_leading_and_trailing_separators() {
+            assert_eq!(slug("(Desk)"), "desk");
+            assert_eq!(slug("#1 reader!"), "1-reader");
+        }
+
+        #[test]
+        fn strips_accents() {
+            assert_eq!(slug("Büro"), "buro");
+            assert_eq!(slug("Café Crème"), "cafe-creme");
+            assert_eq!(slug("ÅNGSTRÖM"), "angstrom");
+        }
+
+        #[test]
+        fn maps_compatibility_forms_to_ascii() {
+            assert_eq!(slug("Ｄｅｓｋ"), "desk");
+            assert_eq!(slug("Oﬃce"), "office");
+        }
+
+        #[test]
+        fn drops_letters_without_an_ascii_form() {
+            assert_eq!(slug("Straße"), "strae");
+        }
+
+        #[test]
+        fn falls_back_when_nothing_is_left() {
+            assert_eq!(slug("!!!"), "reader");
+            assert_eq!(slug("---"), "reader");
+            assert_eq!(slug("東京"), "reader");
+        }
+
+        #[test]
+        fn appends_a_counter_starting_at_two() {
+            assert_eq!(first("Desk", 3), ["desk", "desk-2", "desk-3"]);
+        }
+
+        #[test]
+        fn appends_a_counter_to_the_fallback() {
+            assert_eq!(first("!!!", 3), ["reader", "reader-2", "reader-3"]);
+        }
+
+        #[test]
+        fn appends_the_counter_after_a_trailing_digit() {
+            assert_eq!(first("Desk 2", 2), ["desk-2", "desk-2-2"]);
+        }
+
+        #[test]
+        fn never_ends() {
+            assert_eq!(
+                first("Desk", 1000).last().map(String::as_str),
+                Some("desk-1000")
+            );
+        }
+
+        #[test]
+        fn every_candidate_is_a_valid_id() {
+            for name in [
+                "Desk",
+                " - ",
+                "a--b",
+                "-a-",
+                "ß",
+                "Oﬃce",
+                "東京",
+                "1",
+                "Büro (links) #2",
+            ] {
+                for id in first(name, 3) {
+                    assert!(
+                        ReaderId::new(&id).is_ok(),
+                        "{id:?} from {name:?} is not valid"
+                    );
+                }
+            }
         }
     }
 }

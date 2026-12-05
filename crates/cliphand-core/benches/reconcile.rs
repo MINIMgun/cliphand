@@ -2,7 +2,8 @@ use std::hint::black_box;
 
 use cliphand_core::reader::reconcile;
 use cliphand_core::reader::{
-    ConnectionId, DetectedReader, Location, ModelId, Reader, ReaderId, Serial, Signature,
+    ConnectionId, DetectedReader, Location, ModelId, Reader, ReaderId, ReaderName, Serial,
+    Signature,
 };
 use divan::{AllocProfiler, Bencher};
 
@@ -59,6 +60,8 @@ fn configured_readers(n: usize) -> Vec<Reader> {
     (0..n)
         .map(|i| Reader {
             id: ReaderId::new(&format!("reader-{i}")).expect("generated reader ID should be valid"),
+            name: ReaderName::new(&format!("Reader {i}"))
+                .expect("generated reader name should be valid"),
             signature: signature(),
             location: Location::new(&format!("usb-{i}")),
         })
