@@ -7,7 +7,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-tracing.workspace = true
+unicode-normalization.workspace = true
 
 [dev-dependencies]
 divan.workspace = true

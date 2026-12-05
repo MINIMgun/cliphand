@@ -31,7 +31,8 @@ pub struct Suggestion {
 ///
 /// ```
 /// use cliphand_core::reader::{
-///     ConnectionId, DetectedReader, Location, ModelId, Reader, ReaderId, Signature, reconcile,
+///     ConnectionId, DetectedReader, Location, ModelId, Reader, ReaderId, ReaderName, Signature,
+///     reconcile,
 /// };
 ///
 /// let signature = Signature {
@@ -42,6 +43,7 @@ pub struct Suggestion {
 /// };
 /// let desk = Reader {
 ///     id: ReaderId::new("desk").unwrap(),
+///     name: ReaderName::new("Desk").unwrap(),
 ///     signature: signature.clone(),
 ///     location: Location::new("usb-1"),
 /// };
@@ -146,7 +148,7 @@ fn ids_with_signature(readers: &[&Reader], signature: &Signature) -> BTreeSet<Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reader::{ModelId, Serial};
+    use crate::reader::{ModelId, ReaderName, Serial};
 
     fn id(s: &str) -> ReaderId {
         ReaderId::new(s).expect("test reader ID should be valid")
@@ -185,6 +187,7 @@ mod tests {
     fn configured(reader: &str, signature: Signature, location: &str) -> Reader {
         Reader {
             id: id(reader),
+            name: ReaderName::new(reader).expect("test reader name should be valid"),
             signature,
             location: loc(location),
         }
