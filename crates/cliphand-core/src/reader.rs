@@ -1,7 +1,9 @@
+pub use configured::{ConfiguredReaders, ReaderConflict};
 pub use diff::{ReaderEvent, ReaderStatus, diff};
 pub use reconcile::{Reconciliation, Suggestion, reconcile};
 use std::{error, fmt, sync::Arc};
 use unicode_normalization::UnicodeNormalization;
+mod configured;
 mod diff;
 mod reconcile;
 
